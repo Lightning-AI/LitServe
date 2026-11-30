@@ -242,6 +242,42 @@ async def test_openai_spec_with_tools(openai_request_data_with_tools):
 
 
 @pytest.mark.asyncio
+async def test_openai_spec_tool_calls_finish_reason(openai_request_data_with_tools):
+    server = ls.LitServer(TestAPIWithToolCalls(spec=OpenAISpec()))
+    with wrap_litserve_start(server) as server:
+        async with (
+            LifespanManager(server.app) as manager,
+            AsyncClient(transport=ASGITransport(app=manager.app), base_url="http://test") as ac,
+        ):
+            resp = await ac.post("/v1/chat/completions", json=openai_request_data_with_tools, timeout=10)
+            assert resp.json()["choices"][0]["finish_reason"] == "tool_calls"
+
+            openai_request_data_with_tools["stream"] = True
+            resp = await ac.post("/v1/chat/completions", json=openai_request_data_with_tools, timeout=10)
+            chunks = [json.loads(line[6:]) for line in resp.text.splitlines() if line.startswith("data: {")]
+            finish_reasons = [c["choices"][0]["finish_reason"] for c in chunks if c["choices"][0]["finish_reason"]]
+            assert finish_reasons == ["tool_calls"]
+
+
+@pytest.mark.asyncio
+async def test_openai_spec_text_finish_reason_is_stop(openai_request_data):
+    server = ls.LitServer(TestAPI(spec=OpenAISpec()))
+    with wrap_litserve_start(server) as server:
+        async with (
+            LifespanManager(server.app) as manager,
+            AsyncClient(transport=ASGITransport(app=manager.app), base_url="http://test") as ac,
+        ):
+            resp = await ac.post("/v1/chat/completions", json=openai_request_data, timeout=10)
+            assert resp.json()["choices"][0]["finish_reason"] == "stop"
+
+            openai_request_data["stream"] = True
+            resp = await ac.post("/v1/chat/completions", json=openai_request_data, timeout=10)
+            chunks = [json.loads(line[6:]) for line in resp.text.splitlines() if line.startswith("data: {")]
+            finish_reasons = [c["choices"][0]["finish_reason"] for c in chunks if c["choices"][0]["finish_reason"]]
+            assert finish_reasons == ["stop"]
+
+
+@pytest.mark.asyncio
 async def test_openai_spec_with_response_format(openai_request_data_with_response_format):
     server = ls.LitServer(TestAPIWithStructuredOutput(spec=OpenAISpec()))
     with wrap_litserve_start(server) as server:

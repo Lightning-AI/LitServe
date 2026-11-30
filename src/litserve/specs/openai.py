@@ -187,7 +187,7 @@ class ChatCompletionRequest(BaseModel):
 class ChatCompletionResponseChoice(BaseModel):
     index: int
     message: ChatMessage
-    finish_reason: Optional[Literal["stop", "length"]]
+    finish_reason: Optional[Literal["stop", "length", "tool_calls"]]
 
 
 class ChatCompletionResponse(BaseModel):
@@ -540,6 +540,7 @@ class OpenAISpec(LitSpec):
         try:
             model = request.model
             usage_info = None
+            has_tool_calls = [False] * len(pipe_responses)
             async for streaming_response in azip(*pipe_responses):
                 choices = []
                 usage_infos = []
@@ -554,6 +555,8 @@ class OpenAISpec(LitSpec):
                     logger.debug(encoded_response)
                     chat_msg = ChoiceDelta(**encoded_response)
                     usage_infos.append(UsageInfo(**encoded_response))
+                    if chat_msg.tool_calls:
+                        has_tool_calls[i] = True
                     choice = ChatCompletionStreamingChoice(
                         index=i, delta=chat_msg, system_fingerprint="", finish_reason=None
                     )
@@ -570,7 +573,7 @@ class OpenAISpec(LitSpec):
                 ChatCompletionStreamingChoice(
                     index=i,
                     delta=ChoiceDelta(),
-                    finish_reason="stop",
+                    finish_reason="tool_calls" if has_tool_calls[i] else "stop",
                 )
                 for i in range(request.n)
             ]
@@ -615,7 +618,9 @@ class OpenAISpec(LitSpec):
 
                 content = "".join(msg for msg in msgs if msg is not None)
                 msg = {"role": "assistant", "content": content, "tool_calls": tool_calls}
-                choice = ChatCompletionResponseChoice(index=i, message=msg, finish_reason="stop")
+                choice = ChatCompletionResponseChoice(
+                    index=i, message=msg, finish_reason="tool_calls" if tool_calls else "stop"
+                )
                 choices.append(choice)
 
             return ChatCompletionResponse(model=model, choices=choices, usage=sum(usage_infos))
