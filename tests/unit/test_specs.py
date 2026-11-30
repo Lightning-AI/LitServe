@@ -241,40 +241,39 @@ async def test_openai_spec_with_tools(openai_request_data_with_tools):
             ], "LitAPI predict response should match with the generated output"
 
 
+def _finish_reasons(resp, stream):
+    if not stream:
+        return [resp.json()["choices"][0]["finish_reason"]]
+    chunks = [json.loads(line[6:]) for line in resp.text.splitlines() if line.startswith("data: {")]
+    return [c["choices"][0]["finish_reason"] for c in chunks if c["choices"][0]["finish_reason"]]
+
+
+@pytest.mark.parametrize("stream", [False, True])
 @pytest.mark.asyncio
-async def test_openai_spec_tool_calls_finish_reason(openai_request_data_with_tools):
+async def test_openai_spec_tool_calls_finish_reason(openai_request_data_with_tools, stream):
     server = ls.LitServer(TestAPIWithToolCalls(spec=OpenAISpec()))
     with wrap_litserve_start(server) as server:
         async with (
             LifespanManager(server.app) as manager,
             AsyncClient(transport=ASGITransport(app=manager.app), base_url="http://test") as ac,
         ):
+            openai_request_data_with_tools["stream"] = stream
             resp = await ac.post("/v1/chat/completions", json=openai_request_data_with_tools, timeout=10)
-            assert resp.json()["choices"][0]["finish_reason"] == "tool_calls"
-
-            openai_request_data_with_tools["stream"] = True
-            resp = await ac.post("/v1/chat/completions", json=openai_request_data_with_tools, timeout=10)
-            chunks = [json.loads(line[6:]) for line in resp.text.splitlines() if line.startswith("data: {")]
-            finish_reasons = [c["choices"][0]["finish_reason"] for c in chunks if c["choices"][0]["finish_reason"]]
-            assert finish_reasons == ["tool_calls"]
+            assert _finish_reasons(resp, stream) == ["tool_calls"]
 
 
+@pytest.mark.parametrize("stream", [False, True])
 @pytest.mark.asyncio
-async def test_openai_spec_text_finish_reason_is_stop(openai_request_data):
+async def test_openai_spec_text_finish_reason_is_stop(openai_request_data, stream):
     server = ls.LitServer(TestAPI(spec=OpenAISpec()))
     with wrap_litserve_start(server) as server:
         async with (
             LifespanManager(server.app) as manager,
             AsyncClient(transport=ASGITransport(app=manager.app), base_url="http://test") as ac,
         ):
+            openai_request_data["stream"] = stream
             resp = await ac.post("/v1/chat/completions", json=openai_request_data, timeout=10)
-            assert resp.json()["choices"][0]["finish_reason"] == "stop"
-
-            openai_request_data["stream"] = True
-            resp = await ac.post("/v1/chat/completions", json=openai_request_data, timeout=10)
-            chunks = [json.loads(line[6:]) for line in resp.text.splitlines() if line.startswith("data: {")]
-            finish_reasons = [c["choices"][0]["finish_reason"] for c in chunks if c["choices"][0]["finish_reason"]]
-            assert finish_reasons == ["stop"]
+            assert _finish_reasons(resp, stream) == ["stop"]
 
 
 @pytest.mark.asyncio
