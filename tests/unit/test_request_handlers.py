@@ -81,6 +81,33 @@ async def test_request_handler(mock_lit_api):
     assert response_queue_id == 0
 
 
+_JSON_BODY = b'{"input": "hello"}'
+_MULTIPART_BODY = b'--AaB03x\r\nContent-Disposition: form-data; name="input"\r\n\r\nhello\r\n--AaB03x--\r\n'
+
+
+@pytest.mark.parametrize(
+    ("content_type", "body"),
+    [
+        ("application/json", _JSON_BODY),
+        ("application/json; charset=UTF-8", _JSON_BODY),
+        ("application/problem+json", _JSON_BODY),
+        ("", _JSON_BODY),
+        ("application/x-www-form-urlencoded; charset=UTF-8", b"input=hello"),
+        ("Application/X-Www-Form-Urlencoded", b"input=hello"),
+        # boundary is case-sensitive and must reach the multipart parser unchanged
+        ("multipart/form-data; boundary=AaB03x", _MULTIPART_BODY),
+    ],
+)
+@pytest.mark.asyncio
+async def test_prepare_request_routes_by_media_type(mock_lit_api, content_type, body):
+    async def receive():
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    request = Request({"type": "http", "headers": [(b"content-type", content_type.encode())]}, receive)
+    handler = RegularRequestHandler(mock_lit_api, None)
+    assert dict(await handler._prepare_request(request, Request)) == {"input": "hello"}
+
+
 @pytest.mark.asyncio
 @patch("litserve.server.asyncio.Event")
 async def test_request_handler_streaming(mock_event, mock_lit_api):
