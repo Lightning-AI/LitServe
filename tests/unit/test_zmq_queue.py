@@ -1,5 +1,6 @@
 import asyncio
 import pickle
+import sys
 from queue import Empty
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -133,6 +134,7 @@ async def _put_until_received(producer, consumer, consumer_id, item):
     pytest.fail(f"consumer {consumer_id} never received a message")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="ZMQ uses ipc:// sockets, which Windows doesn't support")
 @pytest.mark.asyncio
 async def test_async_consumer_does_not_receive_prefix_matching_ids():
     """Each consumer only gets its own messages, even when one id is a prefix of another (1 and 10)."""
