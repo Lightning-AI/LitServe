@@ -63,7 +63,7 @@ jobs:
 
   publish-pypi:
     needs: build-package
-    if: startsWith(github.event.ref, 'refs/tags') || github.event_name == 'release'
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: pypi
