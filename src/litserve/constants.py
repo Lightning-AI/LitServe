@@ -11,4 +11,8 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+from litserve.utils import is_package_installed
+
 _DEFAULT_LIT_API_PATH = "/predict"
+
+_MCP_AVAILABLE = is_package_installed("fastmcp")

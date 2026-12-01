@@ -44,6 +44,7 @@ from litserve import LitAPI
 from litserve.auth import _keys_match, api_key_auth, no_auth, oauth2_scheme
 from litserve.callbacks.base import Callback, CallbackRunner, EventTypes
 from litserve.connector import _Connector
+from litserve.constants import _MCP_AVAILABLE
 from litserve.loggers import Logger, _LoggerConnector
 from litserve.loops import LitLoop, inference_worker
 from litserve.middlewares import MaxSizeMiddleware, RequestCountMiddleware
@@ -59,11 +60,8 @@ from litserve.utils import (
     add_ssl_context_from_env,
     call_after_stream,
     configure_logging,
-    is_package_installed,
     parse_size,
 )
-
-_MCP_AVAILABLE = is_package_installed("mcp")
 
 if TYPE_CHECKING:
     from litserve.mcp import ToolEndpointType
@@ -962,7 +960,7 @@ class LitServer:
         )
 
         try:
-            if _MCP_AVAILABLE:
+            if self.mcp_server is not None:
                 async with self.mcp_server.lifespan(app):
                     yield
             else:
