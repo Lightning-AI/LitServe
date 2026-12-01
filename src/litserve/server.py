@@ -281,8 +281,8 @@ class BaseRequestHandler(ABC):
     async def _prepare_request(self, request, request_type) -> dict:
         """Common request preparation logic."""
         if request_type == Request:
-            media_type = request.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
-            if media_type in ("application/x-www-form-urlencoded", "multipart/form-data"):
+            content_type = request.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+            if content_type in ("application/x-www-form-urlencoded", "multipart/form-data"):
                 return await request.form()
             return await request.json()
         return request
