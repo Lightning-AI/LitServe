@@ -16,25 +16,20 @@ from litserve.mcp import (
     _python_type_to_json_schema,
     extract_input_schema,
 )
+from litserve.utils import wrap_litserve_start
 
 
-@patch("litserve.mcp.is_package_installed", return_value=False)
-def test_mcp_not_installed(mock_is_package_installed):
-    with pytest.raises(
-        RuntimeError,
-        match="mcp package is required for MCP support. To install, run `pip install fastmcp` in the terminal.",
-    ):
+@patch("litserve.mcp._MCP_AVAILABLE", False)
+def test_mcp_not_installed():
+    with pytest.raises(RuntimeError, match="fastmcp is required to use MCP"):
         MCP()
 
 
-def test_server_mcp_check_matches_litserve_mcp():
-    # The server used to check for the `mcp` package while `litserve.mcp` only imports the MCP SDK when `fastmcp` is
-    # installed, so with `mcp` but not `fastmcp` installed every server failed to start with
-    # "NameError: name 'MCPServer' is not defined"
-    import litserve.mcp
-    import litserve.server
-
-    assert litserve.server._MCP_AVAILABLE is litserve.mcp._is_mcp_installed
+@patch("litserve.constants._MCP_AVAILABLE", False)
+def test_no_mcp_server_without_fastmcp():
+    server = ls.LitServer(ls.test_examples.SimpleLitAPI(), accelerator="cpu", devices=1)
+    with wrap_litserve_start(server) as server:
+        assert server.mcp_server is None
 
 
 def test_python_type_to_json_schema():

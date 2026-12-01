@@ -117,9 +117,14 @@ def wrap_litserve_start(server: "LitServer", worker_monitor: bool = False):
     if worker_monitor:
         server._start_worker_monitoring(server.manager, {})
 
-    from litserve.mcp import _is_mcp_installed, _LitMCPServerConnector
+    from litserve.constants import _MCP_AVAILABLE
 
-    server.mcp_server = _LitMCPServerConnector() if _is_mcp_installed else None
+    if _MCP_AVAILABLE:
+        from litserve.mcp import _LitMCPServerConnector
+
+        server.mcp_server = _LitMCPServerConnector()
+    else:
+        server.mcp_server = None
 
     try:
         yield server

@@ -44,9 +44,9 @@ from litserve import LitAPI
 from litserve.auth import _keys_match, api_key_auth, no_auth, oauth2_scheme
 from litserve.callbacks.base import Callback, CallbackRunner, EventTypes
 from litserve.connector import _Connector
+from litserve.constants import _MCP_AVAILABLE
 from litserve.loggers import Logger, _LoggerConnector
 from litserve.loops import LitLoop, inference_worker
-from litserve.mcp import _is_mcp_installed
 from litserve.middlewares import MaxSizeMiddleware, RequestCountMiddleware
 from litserve.python_client import client_template
 from litserve.specs.base import LitSpec
@@ -62,10 +62,6 @@ from litserve.utils import (
     configure_logging,
     parse_size,
 )
-
-# Same check as `litserve.mcp`, which only imports the MCP SDK when it is available. Checking for the `mcp`
-# package here instead started the MCP server without it when `mcp` but not `fastmcp` was installed.
-_MCP_AVAILABLE = _is_mcp_installed
 
 if TYPE_CHECKING:
     from litserve.mcp import ToolEndpointType
@@ -964,7 +960,7 @@ class LitServer:
         )
 
         try:
-            if _MCP_AVAILABLE:
+            if self.mcp_server is not None:
                 async with self.mcp_server.lifespan(app):
                     yield
             else:
