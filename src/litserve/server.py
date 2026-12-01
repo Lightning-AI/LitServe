@@ -37,6 +37,7 @@ import uvicorn
 import uvicorn.server
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse, StreamingResponse
+from python_multipart.multipart import parse_options_header
 from starlette.formparsers import MultiPartParser
 from starlette.middleware.gzip import GZipMiddleware
 
@@ -281,8 +282,8 @@ class BaseRequestHandler(ABC):
     async def _prepare_request(self, request, request_type) -> dict:
         """Common request preparation logic."""
         if request_type == Request:
-            content_type = request.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
-            if content_type == "application/x-www-form-urlencoded" or content_type.startswith("multipart/form-data"):
+            media_type, _ = parse_options_header(request.headers.get("Content-Type"))
+            if media_type in (b"application/x-www-form-urlencoded", b"multipart/form-data"):
                 return await request.form()
             return await request.json()
         return request
