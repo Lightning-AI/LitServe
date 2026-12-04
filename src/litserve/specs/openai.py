@@ -539,10 +539,9 @@ class OpenAISpec(LitSpec):
     async def streaming_completion(self, request: ChatCompletionRequest, pipe_responses: list):
         try:
             model = request.model
-            usage_info = None
+            usage_infos = []
             async for streaming_response in azip(*pipe_responses):
                 choices = []
-                usage_infos = []
                 # iterate over n choices
                 for i, (response, status) in enumerate(streaming_response):
                     if status == LitAPIStatus.ERROR and isinstance(response, HTTPException):
@@ -560,8 +559,6 @@ class OpenAISpec(LitSpec):
 
                     choices.append(choice)
 
-                # Only use the last item from encode_response
-                usage_info = sum(usage_infos)
                 chunk = ChatCompletionChunk(model=model, choices=choices, usage=None)
                 logger.debug(chunk)
                 yield f"data: {chunk.model_dump_json(by_alias=True)}\n\n"
@@ -574,6 +571,8 @@ class OpenAISpec(LitSpec):
                 )
                 for i in range(request.n)
             ]
+            # Aggregate the usage reported by every chunk, like the non-streaming response does
+            usage_info = sum(usage_infos) if usage_infos else None
             last_chunk = ChatCompletionChunk(
                 model=model,
                 choices=choices,
