@@ -93,8 +93,9 @@ class AudioContent(BaseModel):
 
 class Function(BaseModel):
     name: str
-    description: str
-    parameters: dict[str, object]
+    description: Optional[str] = None
+    parameters: Optional[dict[str, object]] = None
+    strict: Optional[bool] = None
 
 
 class ToolChoice(str, Enum):

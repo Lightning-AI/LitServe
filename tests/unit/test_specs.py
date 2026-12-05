@@ -241,6 +241,45 @@ async def test_openai_spec_with_tools(openai_request_data_with_tools):
             ], "LitAPI predict response should match with the generated output"
 
 
+def test_chat_completion_request_tool_function_optional_fields():
+    base = {"model": "lit", "messages": [{"role": "user", "content": "hi"}]}
+
+    # Per the OpenAI Chat Completions API, only `function.name` is required.
+    request = ChatCompletionRequest(**base, tools=[{"type": "function", "function": {"name": "f"}}])
+    function = request.tools[0].function
+    assert function.name == "f"
+    assert function.description is None
+    assert function.parameters is None
+    assert function.strict is None
+
+    request = ChatCompletionRequest(
+        **base,
+        tools=[
+            {
+                "type": "function",
+                "function": {"name": "f", "description": "d", "parameters": {"type": "object"}, "strict": True},
+            }
+        ],
+    )
+    function = request.tools[0].function
+    assert function.description == "d"
+    assert function.parameters == {"type": "object"}
+    assert function.strict is True, "`strict` should be kept, not silently dropped"
+
+
+@pytest.mark.asyncio
+async def test_openai_spec_with_name_only_tool(openai_request_data):
+    request_data = {**openai_request_data, "tools": [{"type": "function", "function": {"name": "get_current_weather"}}]}
+    server = ls.LitServer(TestAPIWithToolCalls(spec=OpenAISpec()))
+    with wrap_litserve_start(server) as server:
+        async with (
+            LifespanManager(server.app) as manager,
+            AsyncClient(transport=ASGITransport(app=manager.app), base_url="http://test") as ac,
+        ):
+            resp = await ac.post("/v1/chat/completions", json=request_data, timeout=10)
+            assert resp.status_code == 200, f"A tool with only `function.name` should be accepted: {resp.text}"
+
+
 @pytest.mark.asyncio
 async def test_openai_spec_with_response_format(openai_request_data_with_response_format):
     server = ls.LitServer(TestAPIWithStructuredOutput(spec=OpenAISpec()))
