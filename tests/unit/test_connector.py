@@ -36,6 +36,39 @@ def test_check_cuda_with_nvidia_smi_mock_gpu(mock_subprocess):
 
 
 @pytest.mark.parametrize(
+    ("visible_devices", "expected_count"),
+    [
+        (None, 2),
+        ("0", 1),
+        ("1,0", 2),
+        ("0,25", 1),
+        ("-1", 0),
+        # An empty value hides every GPU from CUDA, so none should be counted.
+        ("", 0),
+    ],
+)
+@patch(
+    "litserve.connector.subprocess.check_output",
+    return_value=(
+        b"GPU 0: NVIDIA GeForce RTX 4090 (UUID: GPU-rb438fre-0ar-9702-de35-ref4rjn34omk3 )\n"
+        b"GPU 1: NVIDIA GeForce RTX 4090 (UUID: GPU-sc549gsf-1bs-0813-ef46-sfg5skn45pnl4 )"
+    ),
+)
+def test_check_cuda_with_nvidia_smi_respects_cuda_visible_devices(
+    mock_subprocess, monkeypatch, visible_devices, expected_count
+):
+    if visible_devices is None:
+        monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    else:
+        monkeypatch.setenv("CUDA_VISIBLE_DEVICES", visible_devices)
+    check_cuda_with_nvidia_smi.cache_clear()
+    try:
+        assert check_cuda_with_nvidia_smi() == expected_count
+    finally:
+        check_cuda_with_nvidia_smi.cache_clear()
+
+
+@pytest.mark.parametrize(
     ("input_accelerator", "expected_accelerator", "expected_devices"),
     [
         ("cpu", "cpu", 1),

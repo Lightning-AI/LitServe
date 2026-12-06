@@ -108,10 +108,10 @@ def check_cuda_with_nvidia_smi() -> int:
         devices = [el for el in nvidia_smi_output.split("\n") if el.startswith("GPU")]
         devices = [el.split(":")[0].split()[1] for el in devices]
         visible_devices = os.environ.get("CUDA_VISIBLE_DEVICES")
-        if visible_devices:
+        if visible_devices is not None:
             # we need check the intersection of devices and visible devices, since
             # using CUDA_VISIBLE_DEVICES=0,25 on a 4-GPU machine will yield
-            # torch.cuda.device_count() == 1
+            # torch.cuda.device_count() == 1. An empty value hides every GPU.
             devices = [el for el in devices if el in visible_devices.split(",")]
         return len(devices)
     except (subprocess.CalledProcessError, FileNotFoundError):
