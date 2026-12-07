@@ -1216,11 +1216,16 @@ class LitServer:
                     logger.warning(f"{log_prefix}: Already not alive.")
                     continue
                 try:
-                    uw.terminate()
-                    uw.join(timeout=self.uvicorn_graceful_timeout)
-                    if uw.is_alive():
-                        logger.warning(f"{log_prefix}: Did not terminate gracefully. Forcibly killing.")
-                        uw.kill()
+                    if isinstance(uw, threading.Thread):
+                        uw.join(timeout=self.uvicorn_graceful_timeout)
+                        if uw.is_alive():
+                            logger.warning(f"{log_prefix}: Thread did not finish within graceful timeout.")
+                    else:
+                        uw.terminate()
+                        uw.join(timeout=self.uvicorn_graceful_timeout)
+                        if uw.is_alive():
+                            logger.warning(f"{log_prefix}: Did not terminate gracefully. Forcibly killing.")
+                            uw.kill()
                 except Exception as e:
                     logger.error(f"Error during termination of {log_prefix}: {e}")
 
