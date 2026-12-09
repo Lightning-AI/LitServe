@@ -131,6 +131,19 @@ def test_request_timeout_connector():
     assert api.request_timeout == 43.432
 
 
+@pytest.mark.parametrize("timeout", [-5, -0.5, 0, float("nan"), float("inf"), "30", None, True])
+def test_request_timeout_rejects_invalid_values(timeout):
+    with pytest.raises(ValueError, match="timeout must be a positive number of seconds"):
+        LitServer(SimpleBatchLitAPI(), accelerator="cpu", devices=1, timeout=timeout)
+
+
+@pytest.mark.parametrize("timeout", [False, -1, 1, 30.5])
+def test_request_timeout_accepts_documented_values(timeout):
+    api = SimpleBatchLitAPI()
+    LitServer(api, accelerator="cpu", devices=1, timeout=timeout)
+    assert api.request_timeout == timeout
+
+
 def test_max_batch_size():
     with pytest.raises(ValueError, match="must be greater than 0"):
         SimpleBatchLitAPI(max_batch_size=0)
