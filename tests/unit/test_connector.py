@@ -109,3 +109,14 @@ def test__sanitize_accelerator():
     assert _Connector._sanitize_accelerator("CPU") == "cpu"
     with pytest.raises(ValueError, match="accelerator must be one of 'auto', 'cpu', 'mps', 'cuda', or 'gpu'"):
         _Connector._sanitize_accelerator("SUPER_CHIP")
+
+
+@pytest.mark.parametrize("devices", [0, -1, -2, [], [-1], [0, -1], True, [True]])
+def test_connector_rejects_devices_selecting_no_valid_device(devices):
+    with pytest.raises(ValueError, match="devices must be"):
+        _Connector(accelerator="cuda", devices=devices)
+
+
+@pytest.mark.parametrize("devices", [1, 2, [0], [1, 3]])
+def test_connector_accepts_valid_devices(devices):
+    assert _Connector(accelerator="cuda", devices=devices).devices == devices
