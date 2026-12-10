@@ -26,12 +26,9 @@ from starlette.applications import Starlette
 from starlette.routing import Mount
 from starlette.types import Receive, Scope, Send
 
-from litserve.utils import is_package_installed
+from litserve.constants import _MCP_AVAILABLE
 
-_is_mcp_installed = is_package_installed("fastmcp")
-
-
-if _is_mcp_installed:
+if _MCP_AVAILABLE:
     from fastapi import FastAPI
 
     try:
@@ -363,10 +360,8 @@ class MCP:
         self.input_schema = input_schema
         self._connected = False
 
-        if not is_package_installed("fastmcp"):
-            raise RuntimeError(
-                "mcp package is required for MCP support. To install, run `pip install fastmcp` in the terminal."
-            )
+        if not _MCP_AVAILABLE:
+            raise RuntimeError('fastmcp is required to use MCP. Install it with `pip install "fastmcp<4"`.')
 
     @property
     def name(self) -> str:

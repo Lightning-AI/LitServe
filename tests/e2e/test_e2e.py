@@ -24,7 +24,7 @@ import pytest
 import requests
 from openai import OpenAI
 
-from litserve.utils import is_package_installed
+from litserve.constants import _MCP_AVAILABLE
 
 
 def e2e_from_file(filename):
@@ -435,7 +435,7 @@ def test_e2e_openai_embedding_with_batching():
     assert len(responses) == 4, f"Expected 4 responses but got {len(responses)}"
 
 
-@pytest.mark.skipif(not is_package_installed("mcp"), reason="mcp is not installed")
+@pytest.mark.skipif(not _MCP_AVAILABLE, reason="fastmcp is not installed")
 @e2e_from_file("tests/e2e/default_mcp.py")
 @pytest.mark.asyncio
 async def test_mcp_server():
