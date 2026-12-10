@@ -100,6 +100,23 @@ async def test_openai_embedding_spec_with_multiple_inputs(openai_embedding_reque
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("token_ids", [[[1, 2, 3], [4, 5, 6]], [[1, 2, 3], [4, 5]], [[1, 2]]])
+async def test_openai_embedding_spec_with_token_id_lists(token_ids):
+    spec = OpenAIEmbeddingSpec()
+    server = ls.LitServer(TestEmbedAPI(spec=spec))
+    with wrap_litserve_start(server) as server:
+        async with (
+            LifespanManager(server.app) as manager,
+            AsyncClient(transport=ASGITransport(app=manager.app), base_url="http://test") as ac,
+        ):
+            resp = await ac.post("/v1/embeddings", json={"input": token_ids, "model": "lit"}, timeout=10)
+            assert resp.status_code == 200, f"Status code should be 200 but got {resp.status_code}: {resp.content}"
+            data = resp.json()["data"]
+            assert len(data) == len(token_ids), "There should be one embedding per token list"
+            assert [item["index"] for item in data] == list(range(len(token_ids)))
+
+
+@pytest.mark.asyncio
 async def test_openai_embedding_spec_with_usage(openai_embedding_request_data):
     spec = OpenAIEmbeddingSpec()
     server = ls.LitServer(TestEmbedAPIWithUsage(spec=spec))
