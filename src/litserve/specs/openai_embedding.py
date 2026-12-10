@@ -48,10 +48,12 @@ class EmbeddingRequest(BaseModel):
     user: Optional[str] = None
 
     def get_num_items(self) -> int:
-        """Return the number of sentences or tokens in the input."""
+        """Return the number of items in the input: 1 for a string, otherwise the length of the list.
+
+        For a list of token-id lists this is the number of token lists, not the length of the first one.
+
+        """
         if isinstance(self.input, list):
-            if isinstance(self.input[0], list):
-                return len(self.input[0])
             return len(self.input)
         return 1
 
