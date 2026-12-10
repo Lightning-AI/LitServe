@@ -1,5 +1,6 @@
 import asyncio
 import pickle
+import sys
 from queue import Empty
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -120,6 +121,41 @@ async def test_async_consumer(mock_async_context, timeout):
     socket.recv.side_effect = asyncio.TimeoutError()
     with pytest.raises(Empty):
         await consumer.get(timeout=timeout)
+
+
+async def _put_until_received(producer, consumer, consumer_id, item):
+    # PUB/SUB drops messages until the subscription propagates, so resend until one arrives
+    for _ in range(50):
+        producer.put(item, consumer_id=consumer_id)
+        try:
+            return await consumer.get(timeout=0.1)
+        except Empty:
+            continue
+    pytest.fail(f"consumer {consumer_id} never received a message")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="ZMQ uses ipc:// sockets, which Windows doesn't support")
+@pytest.mark.asyncio
+async def test_async_consumer_does_not_receive_prefix_matching_ids():
+    """Each consumer only gets its own messages, even when one id is a prefix of another (1 and 10)."""
+    broker = Broker()
+    broker.start()
+    producer = Producer(address=broker.backend_address)
+    consumer_1 = AsyncConsumer(consumer_id=1, address=broker.frontend_address)
+    consumer_10 = AsyncConsumer(consumer_id=10, address=broker.frontend_address)
+    try:
+        await _put_until_received(producer, consumer_1, 1, "ready")
+        await _put_until_received(producer, consumer_10, 10, "for 10")
+        producer.put("last", consumer_id=1)
+
+        received = []
+        while (item := await consumer_1.get(timeout=1)) != "last":
+            received.append(item)
+        assert "for 10" not in received
+    finally:
+        consumer_1.close()
+        consumer_10.close()
+        producer.close()
 
 
 @pytest.mark.asyncio
