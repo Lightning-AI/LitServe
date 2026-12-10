@@ -17,6 +17,7 @@ import copy
 import inspect
 import json
 import logging
+import math
 import multiprocessing as mp
 import os
 import pickle
@@ -248,6 +249,24 @@ class _LitAPIConnector:
             lit_api.loop.pre_setup(lit_api)
 
     def set_request_timeout(self, timeout: float):
+        # Only False / -1 disable the timeout (see LitServer docstring). Any other
+        # value must be a positive, finite number of seconds: a negative value
+        # other than -1 makes every queued request instantly "timed out", and
+        # nan/inf silently disable the timeout the user asked for.
+        if (
+            timeout is not False
+            and timeout != -1
+            and (
+                isinstance(timeout, bool)
+                or not isinstance(timeout, (int, float))
+                or not math.isfinite(timeout)
+                or timeout <= 0
+            )
+        ):
+            raise ValueError(
+                "timeout must be a positive number of seconds, or False / -1 to disable timeouts, "
+                f"instead got {timeout!r}"
+            )
         for lit_api in self.lit_apis:
             lit_api.request_timeout = timeout
 
