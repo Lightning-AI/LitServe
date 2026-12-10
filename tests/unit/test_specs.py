@@ -158,7 +158,11 @@ async def test_openai_per_token_usage(api_cls, batch_size, openai_request_data):
             openai_request_data["stream"] = True
             resp = await ac.post("/v1/chat/completions", json=openai_request_data, timeout=10)
             assert resp.status_code == 200, "Status code should be 200"
-            assert result["usage"]["completion_tokens"] == 5, "API yields 5 tokens"
+            events = [json.loads(line[6:]) for line in resp.text.splitlines() if line.startswith("data: {")]
+            usage = [e["usage"] for e in events if e.get("usage")]
+            assert len(usage) == 1, "usage is sent once, in the last chunk"
+            assert usage[0]["completion_tokens"] == 5, "API yields 5 tokens"
+            assert usage[0]["total_tokens"] == 5
 
 
 @pytest.mark.asyncio
