@@ -73,6 +73,10 @@ async def test_openai_embedding_spec_with_custom_api_path(openai_embedding_reque
             assert len(resp.json()["data"]) == 1, "Length of data should be 1"
             assert len(resp.json()["data"][0]["embedding"]) == 768, "Embedding length should be 768"
 
+            # CORS preflight is served on the same path; GET has no handler
+            assert (await ac.options(api_path)).status_code == 200
+            assert (await ac.get(api_path)).status_code == 405
+
 
 @pytest.mark.asyncio
 async def test_openai_embedding_spec_custom_api_path_warning():
