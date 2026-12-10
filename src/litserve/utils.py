@@ -243,7 +243,8 @@ class ForkedPdb(pdb.Pdb):
     def interaction(self, *args: Any, **kwargs: Any) -> None:
         _stdin = sys.stdin
         try:
-            sys.stdin = open("/dev/stdin")  # noqa: SIM115
+            stdin_path = "CONIN$" if sys.platform == "win32" else "/dev/stdin"
+            sys.stdin = open(stdin_path)  # noqa: SIM115
             pdb.Pdb.interaction(self, *args, **kwargs)
         finally:
             sys.stdin = _stdin

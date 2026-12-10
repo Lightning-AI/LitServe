@@ -206,3 +206,27 @@ def test_parse_size():
     assert parse_size(10**400) == 10**400
     with pytest.raises(ValueError, match="^size must be a positive number"):
         parse_size("0.0001KB")
+
+
+@mock.patch("pdb.Pdb.interaction")
+def test_forked_pdb_interaction_windows(mock_pdb_interaction):
+    from litserve.utils import ForkedPdb
+
+    instance = ForkedPdb()
+    with mock.patch("builtins.open") as mock_open:
+        with mock.patch("sys.platform", "win32"):
+            instance.interaction()
+        mock_open.assert_called_once_with("CONIN$")
+    mock_pdb_interaction.assert_called_once()
+
+
+@mock.patch("pdb.Pdb.interaction")
+def test_forked_pdb_interaction_posix(mock_pdb_interaction):
+    from litserve.utils import ForkedPdb
+
+    instance = ForkedPdb()
+    with mock.patch("builtins.open") as mock_open:
+        with mock.patch("sys.platform", "linux"):
+            instance.interaction()
+        mock_open.assert_called_once_with("/dev/stdin")
+    mock_pdb_interaction.assert_called_once()
