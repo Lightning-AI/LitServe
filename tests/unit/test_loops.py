@@ -16,6 +16,7 @@ import contextlib
 import inspect
 import io
 import json
+import pickle
 import re
 import sys
 import threading
@@ -1034,6 +1035,42 @@ async def test_continuous_batching_prefill(continuous_batching_setup):
     pending_requests = await lit_loop.prefill([], lit_api, None, request_queue, mock_transport)
     assert pending_requests == []
     assert lit_loop.response_queue_ids == {"UUID-001": 0}
+
+
+class RejectingContinuousBatchingAPI(ContinuousBatchingAPI):
+    def decode_request(self, request):
+        if request == "bad":
+            raise HTTPException(422, "input is required")
+        return request
+
+    def add_request(self, uid, request):
+        super().add_request(uid, self.decode_request(request))
+
+
+@pytest.mark.parametrize("loop_cls", [ContinuousBatchingLoop, DefaultContinuousBatchingLoop])
+@pytest.mark.parametrize("from_pending", [False, True])
+@pytest.mark.asyncio
+async def test_continuous_batching_prefill_isolates_bad_request(loop_cls, from_pending, mock_transport):
+    lit_api = RejectingContinuousBatchingAPI(max_batch_size=2)
+    lit_api.setup(None)
+    lit_loop = loop_cls()
+    request_queue = Queue()
+    pending_requests = []
+    if from_pending:
+        pending_requests.append((0, "UUID-001", "bad"))
+    else:
+        request_queue.put((0, "UUID-001", time.monotonic(), "bad", {}))
+    request_queue.put((0, "UUID-002", time.monotonic(), "good", {}))
+
+    assert await lit_loop.prefill(pending_requests, lit_api, None, request_queue, mock_transport) == []
+
+    # only the bad request fails, with its own error, and nothing is left tracked for it
+    uid, (error, status, response_type, _) = await mock_transport.areceive(0)
+    error = pickle.loads(error)
+    assert (uid, status, response_type) == ("UUID-001", LitAPIStatus.ERROR, LoopResponseType.STREAMING)
+    assert (error.status_code, error.detail) == (422, "input is required")
+    assert list(lit_loop.active_sequences) == ["UUID-002"]
+    assert lit_loop.response_queue_ids == {"UUID-002": 0}
 
 
 @pytest.mark.asyncio

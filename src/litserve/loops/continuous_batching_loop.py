@@ -119,6 +119,30 @@ requires the lit_api to have a has_finished method. Please implement the has_fin
         lit_api.add_request(uid, request)
         self.active_sequences[uid] = {"input": request}
 
+    def _admit_request(
+        self,
+        response_queue_id: int,
+        uid: str,
+        request: Any,
+        lit_api: LitAPI,
+        lit_spec: Optional[LitSpec],
+        transport: MessageTransport,
+    ) -> None:
+        """Add a request to the batch, failing only that request if it can't be added.
+
+        An exception escaping from here would end the background prefill task, and the worker would never pick up
+        another request.
+
+        """
+        self.response_queue_ids[uid] = response_queue_id
+        try:
+            self.add_request(uid, request, lit_api, lit_spec, transport)
+        except Exception as e:
+            logger.exception("Failed to add request %s to the batch", uid)
+            self.active_sequences.pop(uid, None)
+            self.response_queue_ids.pop(uid, None)
+            self.put_error_response(transport, response_queue_id, uid, e, LoopResponseType.STREAMING)
+
     def mark_completed(self, uid: str) -> None:
         """Mark a request as completed and remove it from the tracked state."""
         logger.debug(f"Marking sequence {uid} as completed")
@@ -143,8 +167,7 @@ requires the lit_api to have a has_finished method. Please implement the has_fin
         # First process existing pending requests
         while pending_requests and self.has_capacity(lit_api):
             response_queue_id, uid, input = pending_requests.pop(0)
-            self.add_request(uid, input, lit_api, lit_spec, transport)
-            self.response_queue_ids[uid] = response_queue_id
+            self._admit_request(response_queue_id, uid, input, lit_api, lit_spec, transport)
 
         while True:
             if self.no_pending_requests and lit_api.has_active_requests():
@@ -173,8 +196,7 @@ requires the lit_api to have a has_finished method. Please implement the has_fin
 
             if self.has_capacity(lit_api):
                 logger.debug(f"New request: {uid}, {input}")
-                self.response_queue_ids[uid] = response_queue_id
-                self.add_request(uid, input, lit_api, lit_spec, transport)
+                self._admit_request(response_queue_id, uid, input, lit_api, lit_spec, transport)
             else:
                 pending_requests.append((response_queue_id, uid, input))
                 break
