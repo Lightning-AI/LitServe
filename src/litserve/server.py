@@ -347,12 +347,11 @@ class RegularRequestHandler(BaseRequestHandler):
     @staticmethod
     def _handle_error_response(response):
         """Raise HTTPException as is and rest as 500 after logging the error."""
-        try:
-            if isinstance(response, bytes):
+        if isinstance(response, bytes):
+            try:
                 response = pickle.loads(response)
-                raise HTTPException(status_code=response.status_code, detail=response.detail)
-        except Exception as e:
-            logger.debug(f"couldn't unpickle error response {e}")
+            except Exception as e:
+                logger.debug(f"couldn't unpickle error response {e}")
 
         if isinstance(response, HTTPException):
             raise response
@@ -394,6 +393,8 @@ class StreamingRequestHandler(BaseRequestHandler):
 
             return StreamingResponse(stream_with_cleanup())
 
+        except HTTPException as e:
+            raise e from None
         except Exception as e:
             logger.exception(f"Error handling streaming request: {e}")
             raise HTTPException(status_code=500, detail="Internal server error")

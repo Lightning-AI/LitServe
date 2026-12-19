@@ -20,9 +20,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import HTTPException, Request
 
-from litserve.server import BaseRequestHandler, RegularRequestHandler
+from litserve.server import BaseRequestHandler, RegularRequestHandler, StreamingRequestHandler
 from litserve.test_examples import SimpleLitAPI
-from litserve.utils import LitAPIStatus, ResponseBufferItem
+from litserve.utils import LitAPIStatus, ResponseBufferItem, dump_exception
 
 
 @pytest.fixture
@@ -107,3 +107,35 @@ def test_regular_handler_error_response():
         RegularRequestHandler._handle_error_response(Exception("test exception"))
     assert e.value.status_code == 500
     assert e.value.detail == "Internal server error"
+
+
+@pytest.mark.asyncio
+async def test_streaming_handler_propagates_http_exception(mock_lit_api):
+    mock_server = MockServer(mock_lit_api)
+    handler = StreamingRequestHandler(mock_lit_api, mock_server)
+    mock_request = MockRequest()
+    mock_request.json = AsyncMock(
+        side_effect=HTTPException(status_code=413, detail="Payload too large", headers={"X-Limit": "1024"})
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await handler.handle_request(mock_request, Request)
+
+    assert exc_info.value.status_code == 413
+    assert exc_info.value.detail == "Payload too large"
+    assert exc_info.value.headers == {"X-Limit": "1024"}
+
+
+def test_regular_handler_error_response_preserves_pickled_headers(caplog, monkeypatch):
+    import logging
+
+    monkeypatch.setattr(logging.getLogger("litserve"), "propagate", True)
+    payload = dump_exception(HTTPException(status_code=429, detail="Rate limited", headers={"Retry-After": "30"}))
+
+    with caplog.at_level(logging.DEBUG, logger="litserve.server"), pytest.raises(HTTPException) as exc_info:
+        RegularRequestHandler._handle_error_response(payload)
+
+    assert exc_info.value.status_code == 429
+    assert exc_info.value.detail == "Rate limited"
+    assert exc_info.value.headers == {"Retry-After": "30"}
+    assert "couldn't unpickle error response" not in caplog.text
