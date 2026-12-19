@@ -65,12 +65,10 @@ class LoopResponseType(Enum):
 class PickleableHTTPException(HTTPException):
     @staticmethod
     def from_exception(exc: HTTPException):
-        status_code = exc.status_code
-        detail = exc.detail
-        return PickleableHTTPException(status_code, detail)
+        return PickleableHTTPException(exc.status_code, exc.detail, headers=exc.headers)
 
     def __reduce__(self):
-        return (HTTPException, (self.status_code, self.detail))
+        return (HTTPException, (self.status_code, self.detail, self.headers))
 
 
 def dump_exception(exception: Exception) -> bytes:

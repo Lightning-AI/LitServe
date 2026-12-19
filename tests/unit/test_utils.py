@@ -34,6 +34,15 @@ def test_dump_exception():
     assert pickle.loads(dump_exception(exc)).status_code == 400
 
 
+def test_dump_exception_preserves_http_headers():
+    exc = HTTPException(status_code=401, detail="Unauthorized", headers={"WWW-Authenticate": "Bearer"})
+    loaded = pickle.loads(dump_exception(exc))
+    assert isinstance(loaded, HTTPException)
+    assert loaded.status_code == 401
+    assert loaded.detail == "Unauthorized"
+    assert loaded.headers == {"WWW-Authenticate": "Bearer"}
+
+
 class InitArgsError(Exception):
     """Pickles fine, but cannot be unpickled because ``__init__`` needs two arguments."""
 
