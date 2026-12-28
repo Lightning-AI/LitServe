@@ -755,10 +755,21 @@ async def test_async_litapi():
             assert resp.json()["output"] == 25.0, "output from Identity server must be same as input"
 
 
-class TestSleepAsyncLitAPI(TestAsyncLitAPI):
+class ConcurrentAsyncLitAPI(TestAsyncLitAPI):
+    def __init__(self, num_requests):
+        super().__init__(enable_async=True)
+        self.num_requests = num_requests
+
+    def setup(self, device):
+        self.started = set()
+        self.all_started = asyncio.Event()
+
     async def predict(self, x):
-        # simulate a long-running task
-        await asyncio.sleep(4)
+        # No prediction can finish until every distinct request has entered predict.
+        self.started.add(x)
+        if len(self.started) == self.num_requests:
+            self.all_started.set()
+        await self.all_started.wait()
         return x**2
 
 
@@ -766,26 +777,18 @@ class TestSleepAsyncLitAPI(TestAsyncLitAPI):
 @pytest.mark.parametrize("num_requests", [10, 50, 100])
 async def test_concurrent_async_inference(num_requests):
     """Test that async API processes requests concurrently (not sequentially)."""
-    api = TestSleepAsyncLitAPI(enable_async=True)
-    server = LitServer(api)
+    server = LitServer(ConcurrentAsyncLitAPI(num_requests), accelerator="cpu", devices=1)
     with wrap_litserve_start(server) as server:
         async with (
             LifespanManager(server.app) as manager,
             AsyncClient(transport=ASGITransport(app=manager.app), base_url="http://test") as ac,
         ):
-            sleep(2)  # Sleep a bit to ensure the server is ready
+            tasks = [ac.post("/predict", json={"input": i}) for i in range(num_requests)]
+            responses = await asyncio.wait_for(asyncio.gather(*tasks), timeout=30)
 
-            tasks = [ac.post("/predict", json={"input": 5.0}, timeout=10) for _ in range(num_requests)]
-            start = time.perf_counter()
-            responses = await asyncio.gather(*tasks)
-            elapsed = time.perf_counter() - start
-
-            for resp in responses:
+            for i, resp in enumerate(responses):
                 assert resp.status_code == 200
-                assert resp.json()["output"] == 25.0
-
-            # All requests should finish in just over 4s, plus some overhead
-            assert elapsed < 4 + 4, f"Expected all requests to finish in just over 4s, but took {elapsed:.2f}s."
+                assert resp.json()["output"] == i**2
 
 
 class TestHTTPExceptionAsyncLitAPI(TestAsyncLitAPI):
