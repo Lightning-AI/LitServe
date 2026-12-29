@@ -63,6 +63,7 @@ class LitAPI(ABC, metaclass=_TimedInitMeta):
         predict(x): Core inference logic
 
     Optional Methods:
+        teardown(): Release resources acquired in setup when the worker exits
         decode_request(request): Transform HTTP requests to model input
         encode_response(output): Transform model outputs to HTTP responses
         batch(inputs)/unbatch(outputs): Custom batching logic
@@ -244,6 +245,14 @@ class LitAPI(ABC, metaclass=_TimedInitMeta):
     def setup(self, device):
         """Setup the model so it can be called in `predict`."""
         pass
+
+    def teardown(self) -> None:
+        """Release resources acquired in `setup`, such as database connections.
+
+        After a successful `setup`, the same inference worker calls this synchronous hook once when its loop exits.
+        Workers share a five-second grace period during shutdown. Forced termination can interrupt or skip cleanup.
+
+        """
 
     def decode_request(self, request, **kwargs):
         """Convert the request payload to your model input.

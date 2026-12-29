@@ -17,7 +17,7 @@ from queue import Queue
 
 from litserve import LitAPI
 from litserve.callbacks import CallbackRunner, EventTypes
-from litserve.loops.base import LitLoop, _BaseLoop
+from litserve.loops.base import LitLoop, _BaseLoop, _StopLoopError
 from litserve.loops.simple_loops import BatchedLoop, SingleLoop
 from litserve.loops.streaming_loops import BatchedStreamingLoop, StreamingLoop
 from litserve.transport.base import MessageTransport
@@ -83,26 +83,35 @@ def inference_worker(
         logger.exception(f"Error setting up worker {worker_id}.")
         workers_setup_status[f"{endpoint}_{worker_id}"] = WorkerSetupStatus.ERROR
         return
-    lit_api.device = device
-    callback_runner.trigger_event(EventTypes.AFTER_SETUP.value, lit_api=lit_api)
 
-    if workers_setup_status:
-        workers_setup_status[f"{endpoint}_{worker_id}"] = WorkerSetupStatus.READY
+    try:
+        lit_api.device = device
+        callback_runner.trigger_event(EventTypes.AFTER_SETUP.value, lit_api=lit_api)
 
-    if lit_spec:
-        logging.info(f"LitServe will use {lit_spec.__class__.__name__} spec")
+        if workers_setup_status:
+            workers_setup_status[f"{endpoint}_{worker_id}"] = WorkerSetupStatus.READY
 
-    if loop == "auto":
-        loop = get_default_loop(stream, lit_api.max_batch_size, lit_api.enable_async)
+        if lit_spec:
+            logging.info(f"LitServe will use {lit_spec.__class__.__name__} spec")
 
-    loop._restart_workers = restart_workers
+        if loop == "auto":
+            loop = get_default_loop(stream, lit_api.max_batch_size, lit_api.enable_async)
 
-    loop(
-        lit_api,
-        device,
-        worker_id,
-        request_queue,
-        transport,
-        workers_setup_status,
-        callback_runner,
-    )
+        loop._restart_workers = restart_workers
+
+        loop(
+            lit_api,
+            device,
+            worker_id,
+            request_queue,
+            transport,
+            workers_setup_status,
+            callback_runner,
+        )
+    except _StopLoopError as exc:
+        logger.debug("%s", exc)
+    finally:
+        try:
+            lit_api.teardown()
+        except Exception:
+            logger.exception("Error tearing down worker %s.", worker_id)

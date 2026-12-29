@@ -128,12 +128,7 @@ def wrap_litserve_start(server: "LitServer", worker_monitor: bool = False):
         yield server
     finally:
         server._shutdown_event.set()
-        # First close the transport to signal to the response_queue_to_buffer task that it should stop
-        server._transport.close()
-        for p in server.inference_workers:
-            p.terminate()
-            p.join()
-        server.manager.shutdown()
+        server._perform_graceful_shutdown(server.manager, {})
 
 
 async def call_after_stream(streamer: AsyncIterator, callback, *args, **kwargs):

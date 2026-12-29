@@ -225,6 +225,7 @@ class StreamingLoop(DefaultLoop):
 
                     if request_data == _SENTINEL_VALUE:
                         logger.debug("Received sentinel value, stopping loop")
+                        await asyncio.gather(*pending_tasks, return_exceptions=True)
                         return
 
                     response_queue_id, uid, timestamp, x_enc, headers = request_data
