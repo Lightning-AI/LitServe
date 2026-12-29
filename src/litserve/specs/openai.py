@@ -356,11 +356,17 @@ def _openai_format_error(error: Exception):
 
 
 class OpenAISpec(LitSpec):
-    def __init__(
-        self,
-    ):
+    """OpenAI-compatible chat completion specification.
+
+    Args:
+        supports_json_schema: Set to True only when the LitAPI implements the
+            ``json_schema`` response format. Unsupported requests receive HTTP 400.
+    """
+
+    def __init__(self, supports_json_schema: bool = False):
         super().__init__()
         self.api_path = "/v1/chat/completions"  # default api path
+        self.supports_json_schema = supports_json_schema
 
     @property
     def stream(self):
@@ -500,6 +506,12 @@ class OpenAISpec(LitSpec):
     async def chat_completion(
         self, request: ChatCompletionRequest, raw_request: Request, background_tasks: BackgroundTasks
     ):
+        if isinstance(request.response_format, ResponseFormatJSONSchema) and not self.supports_json_schema:
+            raise HTTPException(
+                status_code=400,
+                detail="response_format 'json_schema' is not supported by this API",
+            )
+
         response_queue_id = self.response_queue_id
         logger.debug("Received chat completion request %s", request)
         headers = dict(raw_request.headers)
