@@ -243,7 +243,7 @@ async def test_openai_spec_with_tools(openai_request_data_with_tools):
 
 @pytest.mark.asyncio
 async def test_openai_spec_with_response_format(openai_request_data_with_response_format):
-    server = ls.LitServer(TestAPIWithStructuredOutput(spec=OpenAISpec()))
+    server = ls.LitServer(TestAPIWithStructuredOutput(spec=OpenAISpec(supports_json_schema=True)))
     with wrap_litserve_start(server) as server:
         async with (
             LifespanManager(server.app) as manager,
@@ -255,6 +255,21 @@ async def test_openai_spec_with_response_format(openai_request_data_with_respons
                 resp.json()["choices"][0]["message"]["content"]
                 == '{"name": "Science Fair", "date": "Friday", "participants": ["Alice", "Bob"]}'
             ), "LitAPI predict response should match with the generated output"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stream", [False, True])
+async def test_openai_spec_rejects_unsupported_json_schema(openai_request_data_with_response_format, stream):
+    server = ls.LitServer(TestAPI(spec=OpenAISpec()))
+    openai_request_data_with_response_format["stream"] = stream
+    with wrap_litserve_start(server) as server:
+        async with (
+            LifespanManager(server.app) as manager,
+            AsyncClient(transport=ASGITransport(app=manager.app), base_url="http://test") as ac,
+        ):
+            resp = await ac.post("/v1/chat/completions", json=openai_request_data_with_response_format, timeout=10)
+            assert resp.status_code == 400
+            assert "json_schema" in resp.json()["detail"]
 
 
 class MetadataRequiredAPI(ls.LitAPI):
