@@ -46,6 +46,7 @@ from litserve.callbacks.base import Callback, CallbackRunner, EventTypes
 from litserve.connector import _Connector
 from litserve.loggers import Logger, _LoggerConnector
 from litserve.loops import LitLoop, inference_worker
+from litserve.loops.base import _SENTINEL_VALUE
 from litserve.middlewares import MaxSizeMiddleware, RequestCountMiddleware
 from litserve.python_client import client_template
 from litserve.specs.base import LitSpec
@@ -1188,6 +1189,34 @@ class LitServer:
         self._transport = create_transport_from_config(self.transport_config)
         return manager
 
+    def _wait_for_worker_teardown(self) -> None:
+        # Workers are launched in API order and share one request queue per API.
+        worker_apis = (
+            api for api in self.litapi_connector for _ in self._inference_workers_config_for_api(api.api_path)
+        )
+        stopping = [
+            (worker, self._get_request_queue(api.api_path))
+            for api, worker in zip(worker_apis, self.inference_workers)
+            if type(api).teardown is not LitAPI.teardown and worker.is_alive()
+        ]
+        if not stopping:
+            return
+
+        def signal_workers() -> None:
+            try:
+                self._shutdown_event.set()  # Stop the monitor before workers exit.
+                for _, request_queue in stopping:
+                    request_queue.put_nowait(_SENTINEL_VALUE)
+            except (EOFError, OSError):
+                logger.warning("Could not signal inference workers to stop.")
+
+        # A KeyboardInterrupt can leave the main thread's manager connection blocked in Event.wait().
+        # Use a fresh connection and one grace period for all workers.
+        threading.Thread(target=signal_workers, daemon=True).start()
+        deadline = time.monotonic() + 5
+        for worker, _ in stopping:
+            worker.join(timeout=max(0, deadline - time.monotonic()))
+
     def _perform_graceful_shutdown(
         self,
         manager: mp.Manager,
@@ -1224,12 +1253,16 @@ class LitServer:
                 except Exception as e:
                     logger.error(f"Error during termination of {log_prefix}: {e}")
 
-        # terminate and join inference worker processes
-        logger.debug(f"Terminating {len(self.inference_workers)} inference workers...")
-        for i, iw in enumerate(self.inference_workers):
+        if shutdown_reason in ("normal", "keyboard_interrupt"):
+            self._wait_for_worker_teardown()
+
+        # Terminate any remaining inference worker processes.
+        for iw in self.inference_workers:
             worker_pid = iw.pid
             worker_name = iw.name
             try:
+                if not iw.is_alive():
+                    continue
                 iw.terminate()
                 iw.join(timeout=5)
                 if iw.is_alive():

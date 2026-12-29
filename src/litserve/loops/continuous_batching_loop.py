@@ -22,7 +22,7 @@ from fastapi import HTTPException
 
 from litserve import LitAPI
 from litserve.callbacks import CallbackRunner
-from litserve.loops.base import LitLoop
+from litserve.loops.base import _SENTINEL_VALUE, LitLoop, _StopLoopError
 from litserve.specs.base import LitSpec
 from litserve.transport.base import MessageTransport
 from litserve.utils import LitAPIStatus, LoopResponseType
@@ -154,6 +154,8 @@ requires the lit_api to have a has_finished method. Please implement the has_fin
             request = await asyncio.to_thread(self.get_request, request_queue, timeout=1, block=True)
             if request is None:
                 break
+            if request == _SENTINEL_VALUE:
+                raise _StopLoopError()
 
             response_queue_id, uid, timestamp, input, _ = request
 
@@ -202,10 +204,16 @@ requires the lit_api to have a has_finished method. Please implement the has_fin
                     batch_timeout=lit_api.batch_timeout,
                 )
                 await asyncio.sleep(0)
+        except _StopLoopError:
+            raise
         except Exception as e:
             logger.exception("An error occurred in run_in_background: %s", e)
         finally:
             logger.info("Exiting run_in_background in continuous_batching_loop")
+
+    def on_schedule_task_done(self, schedule_task: asyncio.Task) -> None:
+        # Propagate the stop signal to the worker once active sequences have finished.
+        schedule_task.result()
 
     async def step(
         self, prev_outputs: Optional[list[Output]], lit_api: LitAPI, lit_spec: Optional[LitSpec]

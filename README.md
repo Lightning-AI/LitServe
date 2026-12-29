@@ -132,6 +132,9 @@ class NewsAgent(ls.LitAPI):
     def setup(self, device):
         self.openai_client = openai.OpenAI(api_key="OPENAI_API_KEY")
 
+    def teardown(self):
+        self.openai_client.close()
+
     def predict(self, request):
         website_url = request.get("website_url", "https://text.npr.org/")
         website_text = re.sub(r"<[^>]+>", " ", requests.get(website_url).text)
@@ -149,6 +152,9 @@ if __name__ == "__main__":
     server = ls.LitServer(NewsAgent())
     server.run(port=8000)
 ```
+
+Each inference worker closes its own client in the optional `teardown()` hook. During graceful shutdown, LitServe gives workers up to five seconds to finish and release resources. Forced termination can interrupt or skip cleanup.
+
 Test it:
 ```bash
 curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" -d '{"website_url": "https://text.npr.org/"}'
