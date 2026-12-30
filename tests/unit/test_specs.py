@@ -527,3 +527,29 @@ async def test_openai_spec_with_custom_api_path(api_path, openai_request_data):
 async def test_openai_spec_custom_api_path_warning():
     with pytest.warns(UserWarning, match="Custom API path detected"):
         ls.LitServer(TestAPI(spec=OpenAISpec(), api_path="/v2/chat/completions"))
+
+
+class FailsMidStreamAPI(ls.LitAPI):
+    def setup(self, device):
+        self.model = None
+
+    def predict(self, prompt):
+        yield "This is a sample generated text"
+        raise RuntimeError("test LitAPI.predict error")
+
+
+@pytest.mark.asyncio
+async def test_stream_error_is_a_complete_sse_event(openai_request_data):
+    openai_request_data["stream"] = True
+    server = ls.LitServer(FailsMidStreamAPI(spec=OpenAISpec()))
+    with wrap_litserve_start(server) as server:
+        async with (
+            LifespanManager(server.app) as manager,
+            AsyncClient(transport=ASGITransport(app=manager.app), base_url="http://test") as ac,
+        ):
+            res = await ac.post("/v1/chat/completions", json=openai_request_data, timeout=10)
+            assert res.status_code == 200
+            # clients only dispatch a server-sent event once they read the blank line after it
+            assert res.text.endswith("\n\n")
+            error_event = res.text.split("\n\n")[-2]
+            assert json.loads(error_event.removeprefix("data: "))["error"]["message"] == "Internal Server Error"

@@ -583,7 +583,7 @@ class OpenAISpec(LitSpec):
             yield "data: [DONE]\n\n"
         except Exception as e:
             logger.error("Error in streaming response: %s", e, exc_info=True)
-            yield _openai_format_error(e)
+            yield _openai_format_error(e) + "\n\n"  # the blank line ends the SSE event
             return
 
     async def non_streaming_completion(self, request: ChatCompletionRequest, generator_list: list[AsyncGenerator]):
