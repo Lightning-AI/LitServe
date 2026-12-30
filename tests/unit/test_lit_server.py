@@ -1175,3 +1175,17 @@ def test_internal_paths_include_shutdown_path_only_when_enabled(monkeypatch):
     server = ls.LitServer(ls.test_examples.SimpleLitAPI(), enable_shutdown_api=True, shutdown_path="/stop")
     assert "/stop" in server._internal_paths
     assert "/shutdown" not in ls.LitServer(ls.test_examples.SimpleLitAPI())._internal_paths
+
+
+@pytest.mark.parametrize(
+    "litapi",
+    [ls.test_examples.SimpleLitAPI(), ls.test_examples.SimpleStreamAPI(stream=True)],
+    ids=["regular", "stream"],
+)
+@pytest.mark.parametrize("body", [b"", b"{invalid", b"\xff\xfe"], ids=["empty", "malformed", "not-utf8"])
+def test_invalid_json_body_returns_400(litapi, body):
+    server = ls.LitServer(litapi, accelerator="cpu")
+    with wrap_litserve_start(server) as server, TestClient(server.app) as client:
+        response = client.post("/predict", content=body, headers={"Content-Type": "application/json"})
+        assert response.status_code == 400
+        assert response.json()["detail"].startswith("Invalid JSON in request body")

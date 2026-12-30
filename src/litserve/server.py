@@ -284,7 +284,10 @@ class BaseRequestHandler(ABC):
             content_type = request.headers.get("Content-Type", "")
             if content_type == "application/x-www-form-urlencoded" or content_type.startswith("multipart/form-data"):
                 return await request.form()
-            return await request.json()
+            try:
+                return await request.json()
+            except ValueError as e:  # JSONDecodeError and UnicodeDecodeError
+                raise HTTPException(status_code=400, detail=f"Invalid JSON in request body: {e}") from e
         return request
 
     async def _submit_request(self, payload: dict, headers: Optional[dict] = None) -> tuple[str, asyncio.Event]:
@@ -394,6 +397,8 @@ class StreamingRequestHandler(BaseRequestHandler):
 
             return StreamingResponse(stream_with_cleanup())
 
+        except HTTPException as e:
+            raise e from None
         except Exception as e:
             logger.exception(f"Error handling streaming request: {e}")
             raise HTTPException(status_code=500, detail="Internal server error")
