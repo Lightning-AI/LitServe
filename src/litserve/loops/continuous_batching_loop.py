@@ -151,6 +151,10 @@ requires the lit_api to have a has_finished method. Please implement the has_fin
                 await asyncio.sleep(self.sleep_delay)
                 return pending_requests
 
+            if not self.has_capacity(lit_api):
+                await asyncio.sleep(self.sleep_delay)
+                break
+
             request = await asyncio.to_thread(self.get_request, request_queue, timeout=1, block=True)
             if request is None:
                 break
@@ -344,7 +348,7 @@ class DefaultContinuousBatchingLoop(ContinuousBatchingLoop):
     def has_capacity(self, lit_api: LitAPI) -> bool:
         capacity = len(self.active_sequences) < lit_api.max_batch_size
         if not capacity:
-            logger.info(
+            logger.debug(
                 f"No capacity: {len(self.active_sequences)} active sequences, max batch size: {lit_api.max_batch_size}"
             )
         return capacity
