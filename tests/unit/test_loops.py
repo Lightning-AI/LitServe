@@ -987,7 +987,7 @@ def test_continuous_batching_pre_setup(continuous_batching_setup):
 
 @pytest.mark.asyncio
 async def test_default_continuous_batching_prefill(mock_transport):
-    lit_api = ContinuousBatchingAPI()  # max_batch_size=1, so the second request stays pending
+    lit_api = ContinuousBatchingAPI()  # max_batch_size=1, so the second request stays in the shared queue
     request_queue = Queue()
     request_queue.put((0, "UUID-001", time.monotonic(), "Hello", {}))
     request_queue.put((0, "UUID-002", time.monotonic(), "World", {}))
@@ -998,7 +998,9 @@ async def test_default_continuous_batching_prefill(mock_transport):
     assert lit_loop.active_sequences == {
         "UUID-001": {"input": "Hello", "current_length": 0, "generated_sequence": []},
     }
-    assert pending_requests == [(0, "UUID-002", "World")]
+    assert pending_requests == []
+    assert request_queue.qsize() == 1
+    assert request_queue.get_nowait()[1] == "UUID-002"
 
 
 @pytest.mark.asyncio
